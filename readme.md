@@ -1,104 +1,263 @@
-# ⚙️ Virtual Bump Generator
+# Virtual Bump Generator
 
-**Virtual Bump Generator** is a Python toolkit designed to create and manage virtual solder bumps (v-bumps). It provides both a terminal-based CLI and a PySide6 GUI, supporting CSV, HDF5, and Moldex3D WDL formats. Whether you’re batch-generating rectangular arrays, adjusting group properties, or visually inspecting substrate regions, everything can be done efficiently.
+`py_bump_generator` is a PySide6 desktop tool for building, editing, importing, visualizing, and exporting virtual bump layouts. The current application entrypoint is [`main_ui.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/main_ui.py:1), and the workflow is centered on a GUI backed by an HDF5 proxy workspace so it can handle larger bump sets without keeping every record in memory all the time.
 
-## ✨ Features
-- **Dual Interface**:  
-  - `python main.py` — interactive CLI.  
-  - `python main_ui.py` — GUI with 3D plotting.  
-- **Multi-format Support**: Import/export CSV, HDF5 (`.h5/.vbump`), and Moldex3D WDL (weldline/airtrap).  
-- **Large Dataset Handling**: Stream-writing HDF5 support for efficiently managing hundreds of thousands of v-bumps.  
-- **Group Operations**: Adjust diameter, move/copy by group, convert to WDL, and automatically maintain bounding boxes.  
-- **Visualization Tools**: Built-in matplotlib 3D plotting and substrate detection for quick layout verification.  
+## What It Does
 
-## 📁 Project Structure
-- `main.py`: Interactive CLI entry point.  
-- `main_ui.py`: PySide6 GUI entry point.  
-- `VBumpDef.py`: Defines `VBump` data class, handles CSV/HDF5 I/O, and computes bounding boxes.  
-- `createRectangularArea.py`: Generates rectangular arrays and provides HDF5 streaming utilities.  
-- `vbumpsManipulation.py`: Diameter adjustment, move/copy operations, etc.  
-- `fileManipulation.py`: Merges multiple CSV files.  
-- `vbumps2WDL.py`: Exports Moldex3D WDL, computes AABB, and provides plotting utilities.  
-- `requirements.txt`: Dependency list.  
-- `install.md`: Example PyInstaller packaging instructions.  
-- `model_Run1.h5`, `model_Run1.vbump`: Example datasets.  
+The GUI supports these operations:
 
-## 🧩 Installation & Environment
-Use **Python 3.10 or above** and create a virtual environment:
-```bash
-python3 -m venv .venv
-source .venv/bin/activate   # For Windows use .venv\\Scripts\\activate
-pip install -r requirements.txt
+- Import bump data from `CSV`, `HDF5`, `VBUMP`, and `DXF`.
+- Generate rectangular bump grids by `pitch` or by `count`.
+- Edit bump `diameter` or `height`, optionally filtered by `group`.
+- Move or duplicate bumps with optional new diameter and group reassignment.
+- Delete a group.
+- Preview the layout in an embedded 3D matplotlib view.
+- Export to `CSV`, `HDF5`, `WDL` (weldline / airtrap), and `VTP`.
+
+## Data Model
+
+Each bump is represented as one vertical segment plus metadata:
+
+```text
+x0, y0, z0, x1, y1, z1, D, group
 ```
-If you only need the CLI, you may skip installing PySide6-related packages; however, keeping all dependencies is recommended for easy mode switching.
 
-## 🚀 Quick Start
+- `x0, y0, z0` and `x1, y1, z1` are the two endpoints of the bump axis.
+- `D` is diameter.
+- `group` is an integer group ID.
+- The CSV header in the code states the unit is `mm`.
 
-### 🖥️ CLI Workflow
-```bash
-python main.py
+Example CSV format:
+
+```csv
+# Virtual Bump Configuration file. Unit:mm
+# x0, y0, z0, x1, y1, z1, diameter, group
+0,0,0,0,0,5,0.2,1
+1,0,0,1,0,5,0.2,1
 ```
-Main menu options:
-1. `Load VBump CSV`: Load a CSV (overwrite or append) and optionally reset group IDs.  
-2. `Save VBump CSV`: Export the current v-bump list.  
-3. `Create rectangular area (pitch)`: Generate rectangular array using pitch parameters.  
-4. `Create rectangular area (count)`: Specify X/Y counts and auto-distribute evenly.  
-5. `Modify diameter`: Adjust diameters globally or by group.  
-6. `Move/Copy vbumps`: Move or copy using reference points, with optional new diameter/group.  
-7. `Export to WDL (weldline)`: Export Moldex3D Weldline WDL; for ≥300,000 entries, auto-switch to per-group AABB output.  
-8. `Export to WDL (airtrap)`: Export Airtrap WDL using midpoints.  
-9. `Merge CSV files`: Merge multiple CSVs and optionally auto-load.  
-10. `Plot vbumps AABB`: Visualize group bounding boxes using matplotlib (with substrate overlay).  
-11. `Set substrate box corners`: Define substrate bounding coordinates.  
-0. `Exit`: Quit the program.  
 
-### 🪟 GUI Workflow
+## Supported Formats
+
+### Import
+
+- `*.csv`
+- `*.h5`
+- `*.hdf5`
+- `*.vbump`
+- `*.dxf`
+
+Notes:
+
+- `*.vbump` is treated as HDF5 if `h5py` recognizes it as an HDF5 file.
+- Non-DXF imports can optionally be reassigned to a single new group on load.
+- Loading appends to the current workspace rather than replacing it.
+
+### Export
+
+- `CSV`
+- `HDF5`
+- `WDL` weldline
+- `WDL` airtrap
+- `VTP`
+
+Notes:
+
+- The save dialog offers `CSV` or `HDF5`.
+- `WDL` and `VTP` are separate export actions in the GUI.
+
+## GUI Workflow
+
+Run from the package directory:
+
 ```bash
+cd py_bump_generator
 python main_ui.py
 ```
-GUI features:
-- Load/Save dialogs for CSV, HDF5, and VBUMP.  
-- Wizard-style flow for creating rectangular arrays by Pitch or Count.  
-- Tools for diameter adjustment, move/copy, group deletion, etc.  
-- One-click export for Weldline/Airtrap WDL.  
-- 3D Plot window with Top/Front/Right/Default view buttons.  
-- Real-time log window displaying all actions.  
 
-If the GUI fails to launch, ensure PySide6 and matplotlib are installed. On macOS, verify Qt dependencies are available.
+Main areas in the UI:
 
-## 📄 Data Format
-- **CSV** uses UTF-8 encoding by default:
-  ```
-  # Virtual Bump Configuration file. Unit:mm
-  # x0, y0, z0, x1, y1, z1, diameter, group
-  ```
-- **HDF5 (`to_hdf5`)** creates a dataset named `vbump` with fields in the same order as CSV.  
-  It stores global and per-group bounding boxes as dataset attributes for quick indexing.  
+- `Workspace`: import data and save the current dataset.
+- `Pattern Generation`: create a rectangular grid by pitch or by count.
+- `Edit & Transform`: edit diameter, edit height, move/duplicate, delete group.
+- `Export Meshes`: export weldline WDL, airtrap WDL, or VTP.
+- `Plot Preview`: render a 3D preview and switch among top/front/side/isometric views.
+- `Log Output`: shows progress and operation history.
 
-## 📊 Plotting & Visualization
-- The CLI pauses during plot display; close the plot window to resume.  
-- The GUI plot is interactive (mouse & view buttons). Setting a substrate box clarifies bump–substrate height relationships.  
+The app starts in dark mode and can switch between dark and light themes.
 
-## 🧱 Moldex3D WDL Export
-- `vbumps2WDL.py` updates `ItemTypeInfo`, `NodeInfo`, and related sections to ensure correct Weldline/Airtrap WDL import into Moldex3D.  
-- For large v-bump datasets, the tool automatically outputs per-group AABB wireframes to reduce node count.  
+## How Proxy Mode Works
 
-## 📦 Packaging as Executable
-See example in `install.md`:
-```bash
-pyinstaller --noconsole --onefile --name "VBumpGenerator" --icon "icon.ico" main_ui.py
+The GUI does not operate directly on source files after import. Instead:
+
+- Imported or generated data is converted into a proxy HDF5 file under `.proxy_runtime/`.
+- Transformations create new proxy files and replace the active proxy.
+- Bounding boxes are stored in the HDF5 dataset and per-group metadata so large datasets can be previewed without fully materializing every bump.
+
+This is the main reason the tool can stay responsive with large layouts.
+
+## Import Details
+
+### CSV / HDF5 / VBUMP
+
+- CSV is read as UTF-8 text.
+- HDF5 data is expected to contain a dataset named `vbump`.
+- The HDF5 writer stores a structured dataset with fields:
+
+```text
+x0, y0, z0, x1, y1, z1, D, group
 ```
-For a CLI-only version, use `main.py` as the entry point and remove `--noconsole` if desired.
 
-## 🧠 Troubleshooting
-- **ImportError: No module named PySide6** → Missing GUI dependencies. Run `pip install -r requirements.txt`.  
-- **Matplotlib backend error** → Use CLI mode or non-interactive backend (Agg) in headless environments.  
-- **HDF5 errors** → Ensure `h5py` and `numpy` are installed, and that HDF5 libraries are available.  
-- **CSV garbled text** → Read with UTF-8 encoding.  
+- Bounding boxes are stored on the dataset as `bounding_box`.
+- Per-group bounding boxes are stored under `groups/<group>/bounding_box`.
 
-## 🤝 Contribution & License
-Contributions via Issues/PRs are welcome. Before submitting:
-- Run `python main.py` and `python main_ui.py` for smoke testing.  
-- Verify CSV/HDF5/WDL import/export works as expected.  
+### DXF
 
-The project follows its original license terms. If not yet specified, adding an appropriate open-source License is recommended.  
+DXF import is handled through [`VBump/DXFImport.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/VBump/DXFImport.py:1).
+
+Behavior:
+
+- You choose which layers to import.
+- You provide `group`, `height`, `base_z`, and `unit_scale`.
+- The importer prefers real `CIRCLE` geometry when present.
+- Closed polylines can also be converted by circle fitting when needed.
+- The default unit scale is `0.001`.
+
+Constraints:
+
+- At least one layer must be selected.
+- `height` must not be zero.
+- `unit_scale` must not be zero.
+- Polyline import depends on successful circle fitting and RMS tolerance checks.
+
+## Pattern Generation
+
+Two grid-generation modes are available:
+
+- `Grid by Pitch`
+- `Grid by Count`
+
+Inputs include:
+
+- start point `(x, y)`
+- end point `(x, y)`
+- diameter
+- group
+- base `z`
+- height
+
+Additional inputs:
+
+- pitch mode uses `x_pitch` and `y_pitch`
+- count mode uses `x_count` and `y_count`
+
+Constraints from the implementation:
+
+- Count values must be positive integers.
+- Pitch values must be non-negative.
+- A zero pitch is allowed and collapses generation to one row/column in that direction.
+
+## Edit And Transform Rules
+
+### Edit Diameter
+
+- Sets a new diameter for all bumps or only one group.
+
+### Edit Height
+
+- Rescales each bump vector to the new height.
+- Zero-length bumps are left unchanged.
+
+### Move / Duplicate
+
+- Uses a reference point and target point to compute translation.
+- Can target all groups or a single group.
+- Can duplicate instead of replace.
+- Duplicate mode can assign a new diameter and/or new group.
+- If you duplicate all groups and do not provide a new group, the tool auto-assigns fresh group IDs per original group.
+
+### Delete Group
+
+- Removes every bump whose `group` matches the chosen ID.
+
+## Plotting Behavior
+
+The plot view is backed by matplotlib and asks for a substrate box before rendering. The substrate dialog also supports auto-computing a box from current bump bounds.
+
+Rendering mode depends on dataset size:
+
+- `<= 10,000` source rows: full detailed bump rendering.
+- `> 10,000`: bounding-box-oriented preview is used when possible.
+- Very large datasets stay in reduced-detail mode using stored bounding-box markers instead of fully materializing all rows.
+
+View shortcuts:
+
+- Top `(XY)`
+- Front `(XZ)`
+- Side `(YZ)`
+- Isometric
+
+## Export Behavior
+
+### CSV / HDF5
+
+- HDF5 export copies the active proxy file.
+- CSV export materializes the current proxy into full bump records first.
+
+### WDL
+
+Two WDL modes exist:
+
+- `Weldline`
+- `Airtrap`
+
+Weldline export behavior:
+
+- For datasets under `20,000` bumps, the tool exports every bump directly.
+- For datasets at or above `20,000` bumps, it exports per-group AABB edges instead.
+
+Airtrap export behavior:
+
+- Exports the midpoint of each bump.
+
+### VTP
+
+- Exports each bump as one VTK PolyData line segment.
+- Cell data includes `D` and `group`.
+
+## Installation
+
+Use Python `3.10+`.
+
+```bash
+cd py_bump_generator
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Dependencies in the current project include:
+
+- `PySide6`
+- `pyqtdarktheme`
+- `matplotlib`
+- `numpy`
+- `h5py`
+- `ezdxf`
+
+If you cloned the repo without submodules, initialize them before using DXF features:
+
+```bash
+git submodule update --init --recursive
+```
+
+## Building A Standalone Executable
+
+The packaging command documented in [`install.md`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/install.md:1) is:
+
+```bash
+pyinstaller --noconsole --onefile --name "VBumpGenerator" --icon "icon.ico" --hidden-import="h5py._npystrings" --hidden-import="dxf_extract" --collect-all="ezdxf" main_ui.py
+```
+
+## Current Scope
+
+This README reflects the code path in [`main_ui.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/main_ui.py:1) and related GUI modules. Older documentation that mentions a separate CLI workflow is no longer accurate for the current tree.
