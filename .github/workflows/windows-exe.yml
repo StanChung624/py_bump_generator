@@ -15,11 +15,11 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           architecture: x64
@@ -35,7 +35,7 @@ jobs:
       - name: Verify packaged main window
         shell: pwsh
         run: ./.github/test-windows-ui.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: VBumpGenerator-Windows-x64
           path: dist/VBumpGenerator.exe
