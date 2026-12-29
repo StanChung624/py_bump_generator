@@ -1,25 +1,70 @@
-"""Background worker objects used by the Qt UI."""
+"""Modal progress for file operations. All Qt widgets stay on the main thread."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal, Slot
+from concurrent.futures import CancelledError
+
+from ui.i18n import tr
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import QDialog, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 
-class HDF5StreamWorker(QObject):
-    """Run long running HDF5 streaming tasks without blocking the UI."""
-
+class _Worker(QThread):
     progress = Signal(str)
-    finished = Signal(int, str, list)
-    error = Signal(str)
 
-    def __init__(self, task, parent=None):
-        super().__init__(parent)
-        self._task = task
+    def __init__(self, task):
+        super().__init__()
+        self.task = task
+        self.result = None
+        self.error = None
 
-    @Slot()
+    def report(self, text):
+        if self.isInterruptionRequested():
+            raise CancelledError()
+        operation, separator, counts = text.partition("  ")
+        self.progress.emit(tr(operation) + separator + counts)
+
     def run(self):
         try:
-            written, path, markers = self._task(self.progress.emit)
-            self.finished.emit(written, path, markers)
-        except Exception as exc:  # pragma: no cover - UI feedback path
-            self.error.emit(str(exc))
+            self.result = self.task(self.report)
+        except Exception as exc:
+            self.error = exc
+
+
+class _Progress(QDialog):
+    def __init__(self, parent, title, worker):
+        super().__init__(parent)
+        self.worker = worker
+        self.setWindowTitle(title)
+        self.setMinimumWidth(360)
+        layout = QVBoxLayout(self)
+        status = QLabel(title)
+        bar = QProgressBar()
+        bar.setRange(0, 0)
+        self.cancel = QPushButton(tr("Cancel"))
+        self.cancel.clicked.connect(self.reject)
+        layout.addWidget(status)
+        layout.addWidget(bar)
+        layout.addWidget(self.cancel)
+        worker.progress.connect(status.setText)
+        worker.finished.connect(self.accept)
+
+    def reject(self):
+        # Keep the workspace locked until the writer has closed its files.
+        self.worker.requestInterruption()
+        self.cancel.setEnabled(False)
+        self.cancel.setText(tr("Cancelling…"))
+
+
+def run_task(parent, title, task):
+    worker = _Worker(task)
+    dialog = _Progress(parent, title, worker)
+    worker.start()
+    # Avoid flashing a dialog for small inputs that are ready in one frame.
+    if not worker.wait(30):
+        dialog.exec()
+        worker.wait()
+    dialog.deleteLater()
+    if worker.error is not None:
+        raise worker.error
+    return worker.result

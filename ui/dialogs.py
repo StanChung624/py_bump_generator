@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Tuple, List
 
+from ui.i18n import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -15,34 +16,11 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QWidget,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QVBoxLayout,
 )
-
-
-@dataclass
-class PitchDialogResult:
-    p0: Tuple[float, float]
-    p1: Tuple[float, float]
-    x_pitch: float
-    y_pitch: float
-    diameter: float
-    group: int
-    z: float
-    h: float
-
-
-@dataclass
-class CountDialogResult:
-    p0: Tuple[float, float]
-    p1: Tuple[float, float]
-    x_count: int
-    y_count: int
-    diameter: float
-    group: int
-    z: float
-    h: float
 
 
 @dataclass
@@ -88,16 +66,6 @@ def _line_edit(default: str = "") -> QLineEdit:
     return le
 
 
-def _pair(parent: QWidget, edits: list[QLineEdit]) -> QWidget:
-    """Helper to group two QLineEdits horizontally."""
-    container = QWidget(parent)
-    layout = QHBoxLayout(container)
-    layout.setContentsMargins(0, 0, 0, 0)
-    for edit in edits:
-        layout.addWidget(edit)
-    return container
-
-
 def _triple(parent: QWidget, edits: list[QLineEdit]) -> QWidget:
     """Helper to group three QLineEdits horizontally."""
     container = QWidget(parent)
@@ -110,8 +78,8 @@ def _triple(parent: QWidget, edits: list[QLineEdit]) -> QWidget:
 
 def _standard_dialog_buttons(parent_dialog: QDialog, layout: QFormLayout) -> Tuple[QPushButton, QPushButton]:
     """Helper to append OK and Cancel buttons to a dialog's form layout."""
-    btn_ok = QPushButton("OK")
-    btn_cancel = QPushButton("Cancel")
+    btn_ok = QPushButton(tr("OK"))
+    btn_cancel = QPushButton(tr("Cancel"))
     btn_box = QHBoxLayout()
     btn_box.addWidget(btn_ok)
     btn_box.addWidget(btn_cancel)
@@ -125,108 +93,6 @@ def _standard_dialog_buttons(parent_dialog: QDialog, layout: QFormLayout) -> Tup
 # Public dialog factories
 
 
-def request_pitch_parameters(parent) -> Optional[PitchDialogResult]:
-    dlg = QDialog(parent)
-    dlg.setWindowTitle("Create Bumps by Pitch")
-    layout = QFormLayout(dlg)
-
-    p0_edits = [_line_edit("0"), _line_edit("0")]
-    p1_edits = [_line_edit("100"), _line_edit("100")]
-    x_pitch_edit = _line_edit("10")
-    y_pitch_edit = _line_edit("10")
-    dia_edit = _line_edit("10")
-    group_edit = _line_edit("1")
-    z_edit = _line_edit("0")
-    h_edit = _line_edit("5")
-
-    layout.addRow("Start Point (X, Y):", _pair(dlg, p0_edits))
-    layout.addRow("End Point (X, Y):", _pair(dlg, p1_edits))
-    layout.addRow("X Pitch:", x_pitch_edit)
-    layout.addRow("Y Pitch:", y_pitch_edit)
-    layout.addRow("Diameter:", dia_edit)
-    layout.addRow("Group:", group_edit)
-    layout.addRow("Base Z:", z_edit)
-    layout.addRow("Height:", h_edit)
-
-    btn_ok, _btn_cancel = _standard_dialog_buttons(dlg, layout)
-    result: Optional[PitchDialogResult] = None
-
-    def on_ok():
-        nonlocal result
-        try:
-            p0 = (float(p0_edits[0].text()), float(p0_edits[1].text()))
-            p1 = (float(p1_edits[0].text()), float(p1_edits[1].text()))
-            x_pitch = float(x_pitch_edit.text())
-            y_pitch = float(y_pitch_edit.text())
-            dia = float(dia_edit.text())
-            group = int(group_edit.text()) if group_edit.text() else 1
-            z = float(z_edit.text())
-            h = float(h_edit.text())
-        except ValueError:
-            QMessageBox.warning(parent, "Warning", "Invalid input values. Please ensure all required fields are numbers.")
-            return
-
-        result = PitchDialogResult(p0, p1, x_pitch, y_pitch, dia, group, z, h)
-        dlg.accept()
-
-    btn_ok.clicked.connect(on_ok)
-
-    if dlg.exec() == QDialog.Accepted:
-        return result
-    return None
-
-
-def request_count_parameters(parent) -> Optional[CountDialogResult]:
-    dlg = QDialog(parent)
-    dlg.setWindowTitle("Create Bumps by Count")
-    layout = QFormLayout(dlg)
-
-    p0_edits = [_line_edit("0"), _line_edit("0")]
-    p1_edits = [_line_edit("100"), _line_edit("100")]
-    x_count_edit = _line_edit("11")
-    y_count_edit = _line_edit("11")
-    dia_edit = _line_edit("10")
-    group_edit = _line_edit("1")
-    z_edit = _line_edit("0")
-    h_edit = _line_edit("5")
-
-    layout.addRow("Start Point (X, Y):", _pair(dlg, p0_edits))
-    layout.addRow("End Point (X, Y):", _pair(dlg, p1_edits))
-    layout.addRow("X Count:", x_count_edit)
-    layout.addRow("Y Count:", y_count_edit)
-    layout.addRow("Diameter:", dia_edit)
-    layout.addRow("Group:", group_edit)
-    layout.addRow("Base Z:", z_edit)
-    layout.addRow("Height:", h_edit)
-
-    btn_ok, _btn_cancel = _standard_dialog_buttons(dlg, layout)
-    result: Optional[CountDialogResult] = None
-
-    def on_ok():
-        nonlocal result
-        try:
-            p0 = (float(p0_edits[0].text()), float(p0_edits[1].text()))
-            p1 = (float(p1_edits[0].text()), float(p1_edits[1].text()))
-            x_count = int(x_count_edit.text())
-            y_count = int(y_count_edit.text())
-            dia = float(dia_edit.text())
-            group = int(group_edit.text()) if group_edit.text() else 1
-            z = float(z_edit.text())
-            h = float(h_edit.text())
-        except ValueError:
-            QMessageBox.warning(parent, "Warning", "Invalid input values. Please ensure counts are integers and other fields are numbers.")
-            return
-
-        result = CountDialogResult(p0, p1, x_count, y_count, dia, group, z, h)
-        dlg.accept()
-
-    btn_ok.clicked.connect(on_ok)
-
-    if dlg.exec() == QDialog.Accepted:
-        return result
-    return None
-
-
 def request_modify_value(parent, title: str, value_label: str) -> Optional[ModifyDialogResult]:
     dlg = QDialog(parent)
     dlg.setWindowTitle(title)
@@ -235,7 +101,7 @@ def request_modify_value(parent, title: str, value_label: str) -> Optional[Modif
     group_edit = _line_edit("")
     new_value_edit = _line_edit("10")
     
-    layout.addRow("Group Filter (Optional):", group_edit)
+    layout.addRow(tr("Group Filter (Optional):"), group_edit)
     layout.addRow(value_label, new_value_edit)
 
     btn_ok, _btn_cancel = _standard_dialog_buttons(dlg, layout)
@@ -247,7 +113,7 @@ def request_modify_value(parent, title: str, value_label: str) -> Optional[Modif
             gid = int(group_edit.text()) if group_edit.text() else None
             new_value = float(new_value_edit.text())
         except ValueError:
-            QMessageBox.warning(parent, "Warning", "Invalid input values.")
+            QMessageBox.warning(parent, tr("Warning"), tr("Invalid input values."))
             return
 
         result = ModifyDialogResult(gid, new_value)
@@ -262,22 +128,22 @@ def request_modify_value(parent, title: str, value_label: str) -> Optional[Modif
 
 def request_move_parameters(parent) -> Optional[MoveDialogResult]:
     dlg = QDialog(parent)
-    dlg.setWindowTitle("Move / Duplicate Bumps")
+    dlg.setWindowTitle(tr("Move / Duplicate Bumps"))
     layout = QFormLayout(dlg)
 
     group_edit = _line_edit("")
     ref_xyz = [_line_edit("0"), _line_edit("0"), _line_edit("0")]
     new_xyz = [_line_edit("10"), _line_edit("0"), _line_edit("0")]
-    keep_check = QCheckBox("Keep Original (Duplicate)")
+    keep_check = QCheckBox(tr("Keep Original (Duplicate)"))
     new_group_edit = _line_edit("")
     new_diam_edit = _line_edit("")
 
-    layout.addRow("Group Filter (Optional):", group_edit)
-    layout.addRow("Reference Point (X, Y, Z):", _triple(dlg, ref_xyz))
-    layout.addRow("Target Point (X, Y, Z):", _triple(dlg, new_xyz))
+    layout.addRow(tr("Group Filter (Optional):"), group_edit)
+    layout.addRow(tr("Reference Point (X, Y, Z):"), _triple(dlg, ref_xyz))
+    layout.addRow(tr("Target Point (X, Y, Z):"), _triple(dlg, new_xyz))
     layout.addRow(keep_check)
-    layout.addRow("New Group (Duplicate):", new_group_edit)
-    layout.addRow("New Diameter (Duplicate):", new_diam_edit)
+    layout.addRow(tr("New Group (Duplicate):"), new_group_edit)
+    layout.addRow(tr("New Diameter (Duplicate):"), new_diam_edit)
 
     btn_ok, _btn_cancel = _standard_dialog_buttons(dlg, layout)
     result: Optional[MoveDialogResult] = None
@@ -293,7 +159,7 @@ def request_move_parameters(parent) -> Optional[MoveDialogResult]:
             new_group = int(new_group_edit.text()) if new_group_edit.text() else None
             new_diameter = float(new_diam_edit.text()) if new_diam_edit.text() else None
         except ValueError:
-            QMessageBox.warning(parent, "Warning", "Invalid input values.")
+            QMessageBox.warning(parent, tr("Warning"), tr("Invalid input values."))
             return
 
         result = MoveDialogResult(
@@ -320,13 +186,13 @@ def request_substrate_box(
     auto_bounds: Optional[tuple[tuple[float, float, float], tuple[float, float, float]]] = None,
 ) -> Optional[SubstrateDialogResult]:
     dlg = QDialog(parent)
-    dlg.setWindowTitle("Set Substrate Box Coordinates")
+    dlg.setWindowTitle(tr("Set Substrate Box Coordinates"))
     layout = QFormLayout(dlg)
 
     p0_edits = [_line_edit(""), _line_edit(""), _line_edit("")]
     p1_edits = [_line_edit(""), _line_edit(""), _line_edit("")]
-    layout.addRow("Start Point (X, Y, Z):", _triple(dlg, p0_edits))
-    layout.addRow("End Point (X, Y, Z):", _triple(dlg, p1_edits))
+    layout.addRow(tr("Start Point (X, Y, Z):"), _triple(dlg, p0_edits))
+    layout.addRow(tr("End Point (X, Y, Z):"), _triple(dlg, p1_edits))
 
     def _populate_fields(values: tuple[tuple[float, float, float], tuple[float, float, float]]) -> None:
         (min_corner, max_corner) = values
@@ -338,9 +204,9 @@ def request_substrate_box(
     if initial is not None:
         _populate_fields(initial)
 
-    btn_ok = QPushButton("OK")
-    btn_cancel = QPushButton("Cancel")
-    btn_auto = QPushButton("Auto Compute")
+    btn_ok = QPushButton(tr("OK"))
+    btn_cancel = QPushButton(tr("Cancel"))
+    btn_auto = QPushButton(tr("Auto Compute"))
     btn_auto.setEnabled(auto_bounds is not None)
     
     btn_box = QHBoxLayout()
@@ -359,7 +225,7 @@ def request_substrate_box(
             if len(p0) != 3 or len(p1) != 3:
                 raise ValueError
         except ValueError:
-            QMessageBox.warning(parent, "Warning", "Invalid input values.")
+            QMessageBox.warning(parent, tr("Warning"), tr("Invalid input values."))
             return
 
         result = SubstrateDialogResult(p0, p1)
@@ -367,7 +233,7 @@ def request_substrate_box(
 
     def on_auto():
         if auto_bounds is None:
-            QMessageBox.information(parent, "Info", "No vbumps available to compute bounding box.")
+            QMessageBox.information(parent, tr("Info"), tr("No vbumps available to compute bounding box."))
             return
         _populate_fields(auto_bounds)
 
@@ -382,7 +248,7 @@ def request_substrate_box(
 
 def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DXFImportDialogResult]:
     dlg = QDialog(parent)
-    dlg.setWindowTitle("DXF Import Parameters")
+    dlg.setWindowTitle(tr("DXF Import Parameters"))
     main_layout = QVBoxLayout(dlg)
     form_layout = QFormLayout()
 
@@ -391,20 +257,20 @@ def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DX
     base_z_edit = _line_edit("0.0")
     unit_scale_edit = _line_edit("0.001")
 
-    form_layout.addRow("Group ID:", group_edit)
-    form_layout.addRow("Height:", height_edit)
-    form_layout.addRow("Base Z:", base_z_edit)
-    form_layout.addRow("Unit scale:", unit_scale_edit)
+    form_layout.addRow(tr("Group ID:"), group_edit)
+    form_layout.addRow(tr("Height:"), height_edit)
+    form_layout.addRow(tr("Base Z:"), base_z_edit)
+    form_layout.addRow(tr("Unit scale:"), unit_scale_edit)
     main_layout.addLayout(form_layout)
 
     main_layout.addWidget(QWidget()) # spacer
-    main_layout.addWidget(QPushButton("Select Layers to Import:"))
+    main_layout.addWidget(QLabel(tr("Select Layers to Import:")))
     
     list_widget = QListWidget()
     # Sort layers by name for better UX
     for layer_name in sorted(layers.keys()):
         count = layers[layer_name]
-        display_text = f"{layer_name} (counts: {count})"
+        display_text = f"{layer_name} ({count:,})"
         item = QListWidgetItem(display_text)
         item.setData(Qt.UserRole, layer_name) # Store original name
         item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
@@ -414,8 +280,8 @@ def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DX
 
     # Helper buttons for list
     list_buttons = QHBoxLayout()
-    btn_all = QPushButton("Select All")
-    btn_none = QPushButton("Deselect All")
+    btn_all = QPushButton(tr("Select All"))
+    btn_none = QPushButton(tr("Deselect All"))
     list_buttons.addWidget(btn_all)
     list_buttons.addWidget(btn_none)
     main_layout.addLayout(list_buttons)
@@ -431,8 +297,8 @@ def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DX
     btn_all.clicked.connect(select_all)
     btn_none.clicked.connect(select_none)
 
-    btn_ok = QPushButton("OK")
-    btn_cancel = QPushButton("Cancel")
+    btn_ok = QPushButton(tr("OK"))
+    btn_cancel = QPushButton(tr("Cancel"))
     btn_box = QHBoxLayout()
     btn_box.addWidget(btn_ok)
     btn_box.addWidget(btn_cancel)
@@ -449,7 +315,7 @@ def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DX
                 selected_layers.append(item.data(Qt.UserRole))
         
         if not selected_layers:
-            QMessageBox.warning(dlg, "Warning", "Please select at least one layer.")
+            QMessageBox.warning(dlg, tr("Warning"), tr("Please select at least one layer."))
             return
 
         try:
@@ -458,19 +324,7 @@ def request_dxf_import_parameters(parent, layers: dict[str, int]) -> Optional[DX
             base_z = float(base_z_edit.text())
             unit_scale = float(unit_scale_edit.text())
         except ValueError:
-            QMessageBox.warning(dlg, "Warning", "Invalid input values. Please ensure all fields are numbers.")
-            return
-
-        result = DXFImportDialogResult(group, height, base_z, unit_scale, selected_layers)
-        dlg.accept()
-
-        try:
-            group = int(group_edit.text())
-            height = float(height_edit.text())
-            base_z = float(base_z_edit.text())
-            unit_scale = float(unit_scale_edit.text())
-        except ValueError:
-            QMessageBox.warning(dlg, "Warning", "Invalid input values. Please ensure all fields are numbers.")
+            QMessageBox.warning(dlg, tr("Warning"), tr("Invalid input values. Please ensure all fields are numbers."))
             return
 
         result = DXFImportDialogResult(group, height, base_z, unit_scale, selected_layers)

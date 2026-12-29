@@ -2,7 +2,7 @@ from typing import List
 from VBump.Basic import VBump
 from VBump.ExportWDL import AABB
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 
 
 def plot_vbumps(
@@ -19,13 +19,13 @@ def plot_vbumps(
     for vb in vbumps:
         group_vbumps.setdefault(vb.group, []).append(vb)
 
-    fig = plt.figure()
     if not ax:
+        fig = plt.figure()
         has_ax = False
         ax = fig.add_subplot(111, projection='3d')
 
     group_ids = sorted(group_vbumps.keys())
-    cmap = plt.cm.get_cmap('tab10', len(group_ids))
+    cmap = plt.get_cmap('tab10', len(group_ids))
     handles = []
 
     # Draw substrate if provided
@@ -58,16 +58,8 @@ def plot_vbumps(
     # Plot all vbumps grouped by color
     for idx, group in enumerate(group_ids):
         color = cmap(idx)
-        for vb in group_vbumps[group]:
-            p0 = vb.p0()
-            p1 = vb.p1()
-            ax.plot(
-                [p0[0], p1[0]],
-                [p0[1], p1[1]],
-                [p0[2], p1[2]],
-                color=color,
-                linewidth=2
-            )
+        segments = [(b.p0(), b.p1()) for b in group_vbumps[group]]
+        ax.add_collection3d(Line3DCollection(segments, colors=[color], linewidths=2))
         handles.append(plt.Line2D([0], [0], color=color, lw=2, label=f'Group {group}'))
 
     ax.set_xlabel('X', fontsize=9)
@@ -81,7 +73,7 @@ def plot_vbumps(
             handles=handles,
             title="Legend",
             loc='upper left',
-            bbox_to_anchor=(1.02, 1.0),
+            bbox_to_anchor=(1.22, 1.0),
             borderaxespad=0,
             frameon=True,
             fontsize=8,
@@ -114,7 +106,7 @@ def plot_vbumps(
 
     ax.set_xlim3d([x_mid - max_range / 2, x_mid + max_range / 2])
     ax.set_ylim3d([y_mid - max_range / 2, y_mid + max_range / 2])
-    ax.set_zlim3d([z_min, z_max * 5])
+    ax.set_zlim3d([z_min, z_min + 5 * (z_max - z_min)])
 
     if not has_ax:
         ax.view_init(elev=89, azim=0)
@@ -137,12 +129,12 @@ def plot_vbumps_aabb(
             group_aabbs[vb.group] = AABB()
         group_aabbs[vb.group].add(vb)
 
-    fig = plt.figure()
     if not ax:
+        fig = plt.figure()
         has_ax = False
         ax = fig.add_subplot(111, projection='3d')
     group_ids = sorted(group_aabbs.keys())
-    cmap = plt.cm.get_cmap('tab10', len(group_ids))
+    cmap = plt.get_cmap('tab10', len(group_ids))
     handles = []
 
     # Draw substrate box if provided
@@ -188,9 +180,7 @@ def plot_vbumps_aabb(
         color = cmap(idx)
         poly = Poly3DCollection(faces, alpha=0.1, facecolor=color, edgecolor=color, linewidths=2)
         ax.add_collection3d(poly)
-        for edge in aabb._edges():
-            xs, ys, zs = zip(*edge)
-            ax.plot(xs, ys, zs, color=color, linewidth=2)
+        ax.add_collection3d(Line3DCollection(aabb._edges(), colors=[color], linewidths=2))
         handles.append(plt.Line2D([0], [0], color=color, lw=2, label=f'Group {group}'))
         cx = (aabb.xmin + aabb.xmax) / 2
         cy = (aabb.ymin + aabb.ymax) / 2
@@ -208,7 +198,7 @@ def plot_vbumps_aabb(
             handles=handles,
             title="Legend",
             loc='upper left',
-            bbox_to_anchor=(1.02, 1.0),
+            bbox_to_anchor=(1.22, 1.0),
             borderaxespad=0,
             frameon=True,
             fontsize=8,
@@ -241,7 +231,7 @@ def plot_vbumps_aabb(
 
     ax.set_xlim3d([x_mid - max_range/2, x_mid + max_range/2])
     ax.set_ylim3d([y_mid - max_range/2, y_mid + max_range/2])
-    ax.set_zlim3d([z_min, z_max*5])
+    ax.set_zlim3d([z_min, z_min + 5 * (z_max - z_min)])
 
     if not has_ax:
         plt.show()

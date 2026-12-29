@@ -1,18 +1,19 @@
 # Virtual Bump Generator
 
-`py_bump_generator` is a PySide6 desktop tool for building, editing, importing, visualizing, and exporting virtual bump layouts. The current application entrypoint is [`main_ui.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/main_ui.py:1), and the workflow is centered on a GUI backed by an HDF5 proxy workspace so it can handle larger bump sets without keeping every record in memory all the time.
+`py_bump_generator` is a PySide6 desktop tool for building, editing, importing, visualizing, and exporting virtual bump layouts. The current application entrypoint is [`main_ui.py`](main_ui.py), and the workspace keeps grid and array parameters in memory and imported data in temporary HDF5 files.
 
 ## What It Does
 
 The GUI supports these operations:
 
 - Import bump data from `CSV`, `HDF5`, `VBUMP`, and `DXF`.
-- Generate rectangular bump grids by `pitch` or by `count`.
+- Generate a grid by pitch or count, using either bump centers or outer edges.
+- Repeat an existing layout or one group as a rectangular XY array.
 - Edit bump `diameter` or `height`, optionally filtered by `group`.
 - Move or duplicate bumps with optional new diameter and group reassignment.
 - Delete a group.
 - Preview the layout in an embedded 3D matplotlib view.
-- Export to `CSV`, `HDF5`, `WDL` (weldline / airtrap), and `VTP`.
+- Save as `CSV` or `HDF5`, or export a `VTP` file for viewing in [ParaView](https://www.paraview.org/download/).
 
 ## Data Model
 
@@ -54,16 +55,11 @@ Notes:
 
 ### Export
 
-- `CSV`
-- `HDF5`
-- `WDL` weldline
-- `WDL` airtrap
-- `VTP`
-
-Notes:
-
-- The save dialog offers `CSV` or `HDF5`.
-- `WDL` and `VTP` are separate export actions in the GUI.
+| Format | GUI support |
+| --- | --- |
+| CSV and HDF5 | Save Data |
+| VTP | Export VTP |
+| WDL Weldline and Airtrap | Unsupported. Both actions are disabled. |
 
 ## GUI Workflow
 
@@ -77,23 +73,29 @@ python main_ui.py
 Main areas in the UI:
 
 - `Workspace`: import data and save the current dataset.
-- `Pattern Generation`: create a rectangular grid by pitch or by count.
+- `Pattern Generation` creates grids by pitch or count and arrays of existing bumps.
 - `Edit & Transform`: edit diameter, edit height, move/duplicate, delete group.
-- `Export Meshes`: export weldline WDL, airtrap WDL, or VTP.
+- `Export Meshes` provides VTP export and a link to the free ParaView download.
 - `Plot Preview`: render a 3D preview and switch among top/front/side/isometric views.
 - `Log Output`: shows progress and operation history.
 
-The app starts in dark mode and can switch between dark and light themes.
+The app starts in dark mode. Choose **繁中** or **EN** in the main window to change the interface immediately. The selection persists on this computer. Existing log entries retain their original language. Switching languages leaves the workspace, plot orientation, units, file headers and group IDs intact.
 
-## How Proxy Mode Works
+### 快速操作
 
-The GUI does not operate directly on source files after import. Instead:
+1. 在主視窗選「繁中」。選「依間距建立格點」或「依數量建立格點」，再指定起終點代表「凸塊中心」或「版圖外框」。
+2. 確認右側預覽的首末中心、實際外框與剩餘距離。若指定外框為 X = 0 到 100 mm、直徑 10 mm、間距 20 mm，中心會落在 5、25、45、65、85 mm，右側剩餘 10 mm。
+3. 建立格點或匯入資料後，選「矩形陣列」。指定全部群組或單一群組，設定欄數、列數與間距。3 欄 × 2 列包含原件，會多出 5 份。負間距會反向排列。
+4. 「為每份副本分配新的群組編號」可讓各份版圖在大型 3D 圖中分別顯示外框。未勾選時，副本沿用原群組。
+5. 核對總數，按「建立陣列」，再按「儲存資料」選擇 HDF5 或 CSV。
+6. 如需在外部檢視，按「匯出 VTP」。可從[官網免費下載 ParaView](https://www.paraview.org/download/)，選擇 File → Open，開啟 `.vtp` 檔並按 Apply。每條線段代表一顆凸塊的軸線。可依 `group` 或 `D` 著色。
+7. 縫合線和包封兩種 WDL 匯出均不支援。
 
-- Imported or generated data is converted into a proxy HDF5 file under `.proxy_runtime/`.
-- Transformations create new proxy files and replace the active proxy.
-- Bounding boxes are stored in the HDF5 dataset and per-group metadata so large datasets can be previewed without fully materializing every bump.
+## How the Workspace Works
 
-This is the main reason the tool can stay responsive with large layouts.
+Imported files are copied or converted into private HDF5 sources in a temporary folder for the current session. Save before quitting. A grid stores its coordinates, counts and physical parameters. An array stores its translation rule. Appends and edits are applied in order when rows are requested. Normal edits do not rewrite the workspace.
+
+Counts and outer bounds are updated per group. Changing the height of inclined or mixed-height bumps requires a streaming pass over the affected layout for exact bounds. Additional group IDs consume memory proportional to the number of groups. The full row set is generated in batches for export, and a small plot can request detailed rows. Cancelling a file export discards its temporary output and leaves the existing destination intact.
 
 ## Import Details
 
@@ -112,7 +114,7 @@ x0, y0, z0, x1, y1, z1, D, group
 
 ### DXF
 
-DXF import is handled through [`VBump/DXFImport.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/VBump/DXFImport.py:1).
+DXF import is handled through [`VBump/DXFImport.py`](VBump/DXFImport.py).
 
 Behavior:
 
@@ -131,30 +133,30 @@ Constraints:
 
 ## Pattern Generation
 
-Two grid-generation modes are available:
+### Grid by Pitch / Grid by Count
 
-- `Grid by Pitch`
-- `Grid by Count`
+Coordinates are in millimeters. Choose what **Start** and **End** mean before creating the grid.
 
-Inputs include:
+| Reference | First position | End constraint |
+| --- | --- | --- |
+| Bump centers (default) | Center at Start | The last center can reach End. The physical edge extends another radius. |
+| Outer edges | Center one radius inside Start on each axis | Every bump must fit inside the box. Each axis must span at least one diameter. |
 
-- start point `(x, y)`
-- end point `(x, y)`
-- diameter
-- group
-- base `z`
-- height
+Both modes follow the direction from Start toward End, including decreasing coordinates. The dashed box represents the input coordinates. The two center positions, actual outer bounds and unused distances are computed from the same layout used by the writer. Large previews sample positions and keep the endpoints.
 
-Additional inputs:
+- **Count** uses the requested positive integer count directly. With two or more positions, centers span the full available interval. An axis with a count of one uses its first center. An interval with no available travel only allows one position.
+- **Pitch** uses non-negative center-to-center spacing. A pitch of zero places one position on that axis. A partial last step is omitted. The preview reports unused space without stretching the pitch.
+- Choose a positive diameter, group ID, base Z and height. The dialog warns if neighboring bumps overlap.
 
-- pitch mode uses `x_pitch` and `y_pitch`
-- count mode uses `x_count` and `y_count`
+### Rectangular Array
 
-Constraints from the implementation:
+Import data or create a grid first. Select **All groups** or one source group. Columns (X) and rows (Y) include the original at offset (0, 0). The preview shows the bounding box of the selected layout at each position. The initial pitch is the width and height of that box, including radii. Change it to set the desired translation between corresponding points. Negative pitch reverses an axis. Repeated axes require nonzero pitch.
 
-- Count values must be positive integers.
-- Pitch values must be non-negative.
-- A zero pitch is allowed and collapses generation to one row/column in that direction.
+For column `i` and row `j` starting at zero, both endpoints move by `(i * x_pitch, j * y_pitch, 0)`. Each selected source record stays in place and is followed by its copies, X varying fastest. Unselected records appear once. Diameter, Z coordinates and tilt are preserved.
+
+By default copies retain their source group IDs. **New group IDs for each copy** assigns one fresh ID for every source group at each new position, starting above the highest existing ID. The preview warns about overlapping layout boxes. It does not perform a bump-by-bump collision test.
+
+For a workspace of 300 bumps with 80 in the selected group, a 3 × 2 array adds 400 bumps and produces 700 total. The workspace adopts the new layout only after the operation succeeds. Cancelling a running array or grid leaves the original workspace active.
 
 ## Edit And Transform Rules
 
@@ -200,29 +202,21 @@ View shortcuts:
 
 ### CSV / HDF5
 
-- HDF5 export copies the active proxy file.
-- CSV export materializes the current proxy into full bump records first.
+- A pristine HDF5 import is copied with its metadata intact. A generated or edited layout is streamed to the existing `vbump` dataset and `groups` structure with gzip level 1. The writer computes the final bounding boxes from the rows it writes.
+- CSV import and export use bounded batches. The header, field order and numeric representation are unchanged.
 
-### WDL
+### VTP and ParaView
 
-Two WDL modes exist:
+1. Select **Export VTP** and save the `.vtp` file.
+2. [Download ParaView for free](https://www.paraview.org/download/) if needed. The download button opens the official website in your browser.
+3. In ParaView, select **File → Open**, choose the file, and click **Apply**. See the [ParaView data loading guide](https://docs.paraview.org/en/latest/UsersGuide/dataIngestion.html).
+4. Each bump is one VTK PolyData line. Its diameter `D` and `group` are cell data. Use those arrays for coloring.
 
-- `Weldline`
-- `Airtrap`
+The writer keeps the original inline binary representation. Points are written in batches, while large diameter and group arrays spill to temporary disk storage. Allow room for the file and the temporary arrays. The existing 32-bit byte count limits a single VTP to 178,956,970 bumps. For larger layouts use HDF5 or CSV.
 
-Weldline export behavior:
+### Unsupported exports
 
-- For datasets under `20,000` bumps, the tool exports every bump directly.
-- For datasets at or above `20,000` bumps, it exports per-group AABB edges instead.
-
-Airtrap export behavior:
-
-- Exports the midpoint of each bump.
-
-### VTP
-
-- Exports each bump as one VTK PolyData line segment.
-- Cell data includes `D` and `group`.
+WDL Weldline and WDL Airtrap are disabled in both interface languages.
 
 ## Installation
 
@@ -252,12 +246,16 @@ git submodule update --init --recursive
 
 ## Building A Standalone Executable
 
-The packaging command documented in [`install.md`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/install.md:1) is:
+The packaging command documented in [`install.md`](install.md) is:
 
 ```bash
 pyinstaller --noconsole --onefile --name "VBumpGenerator" --icon "icon.ico" --hidden-import="h5py._npystrings" --hidden-import="dxf_extract" --collect-all="ezdxf" main_ui.py
 ```
 
+## Tests
+
+Run `python -m unittest discover -s tests -v` in the project environment. The UI tests use the Qt offscreen platform and isolated settings. Coverage includes positioning, bounds, group handling, cancellation, switching languages, grid and array creation, 3D rendering and file compatibility.
+
 ## Current Scope
 
-This README reflects the code path in [`main_ui.py`](/Users/stanchung/Downloads/py_bump_generator/py_bump_generator/main_ui.py:1) and related GUI modules. Older documentation that mentions a separate CLI workflow is no longer accurate for the current tree.
+This README reflects the code path in [`main_ui.py`](main_ui.py) and related GUI modules. Older documentation that mentions a separate CLI workflow is no longer accurate for the current tree.

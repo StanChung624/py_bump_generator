@@ -148,40 +148,50 @@ class VBumpCollection(list[VBump]):
         self.link_h5_filepath = link_h5_filepath
     
 
-def to_csv(filepath, bumps: List[VBump], log_callback: Callable[[str], None] | None = None):
+def write_csv_rows(filepath, rows):
     with open(filepath, "w", encoding="utf-8", newline="") as f:
         f.write("# Virtual Bump Configuration file. Unit:mm\n")
         f.write("# x0, y0, z0, x1, y1, z1, diameter, group\n")
-        writer = csv.writer(f)
-        for bump in bumps:
-            writer.writerow(
-                [
-                    bump.x0,
-                    bump.y0,
-                    bump.z0,
-                    bump.x1,
-                    bump.y1,
-                    bump.z1,
-                    bump.D,
-                    bump.group,
-                ]
-            )
+        csv.writer(f).writerows(rows)
+
+
+def to_csv(filepath, bumps: List[VBump], log_callback: Callable[[str], None] | None = None):
+    write_csv_rows(filepath, ((*b.p0(), *b.p1(), b.D, b.group) for b in bumps))
     _emit_log(log_callback, f"Successfully saved {len(bumps)} vbumps to '{filepath}'.")
 
 
-def load_csv(filepath, log_callback: Callable[[str], None] | None = None) -> List[VBump]:
-    ret: List[VBump] = []
+def iter_csv(filepath, log_callback: Callable[[str], None] | None = None) -> Iterable[VBump]:
     with open(filepath, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
             try:
-                ret.append(VBump.from_line(line))
+                bump = VBump.from_line(line)
             except Exception as e:
                 _emit_log(log_callback, f"Warning: Skipping line due to error: {e}")
+                continue
+            yield bump
+
+
+def load_csv(filepath, log_callback: Callable[[str], None] | None = None) -> List[VBump]:
+    ret = list(iter_csv(filepath, log_callback))
     _emit_log(log_callback, f"Successfully loaded {len(ret)} vbumps from '{filepath}'.")
     return ret
+
+
+def vbump_dtype():
+    np = _require_numpy()
+    return np.dtype([
+        ('x0', np.float64),
+        ('y0', np.float64),
+        ('z0', np.float64),
+        ('x1', np.float64),
+        ('y1', np.float64),
+        ('z1', np.float64),
+        ('D', np.float64),
+        ('group', np.int32),
+    ])
 
 
 def to_hdf5(
@@ -208,16 +218,7 @@ def to_hdf5(
         raise ValueError('chunk_size must be positive.')
     h5py = _require_h5py()
     np = _require_numpy()
-    dtype = np.dtype([
-        ('x0', np.float64),
-        ('y0', np.float64),
-        ('z0', np.float64),
-        ('x1', np.float64),
-        ('y1', np.float64),
-        ('z1', np.float64),
-        ('D', np.float64),
-        ('group', np.int32),
-    ])
+    dtype = vbump_dtype()
     total = len(bumps)
     if total == 0:
         with h5py.File(filepath, 'w') as handle:

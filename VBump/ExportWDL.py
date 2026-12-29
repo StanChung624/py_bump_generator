@@ -1,4 +1,4 @@
-from typing import Callable, List
+from typing import Callable, Iterable, List, Sized
 from VBump.Basic import VBump, _emit_log
 
 WDL_TEMPLATE_LINES = """<Header>
@@ -138,9 +138,15 @@ ItemType2_MaxWLEdge= {N_vbumps}
         index+=1
 
 
-def vbump_2_wdl_as_airtrap(filename:str, vbumps:List[VBump], log_callback: Callable[[str], None] | None = None):
-
-    _update_item_type_info(N_airtrap=len(vbumps))
+def vbump_2_wdl_as_airtrap(
+    filename: str, vbumps: Iterable[VBump], log_callback: Callable[[str], None] | None = None,
+    *, count: int | None = None,
+):
+    if count is None:
+        if not isinstance(vbumps, Sized):
+            raise ValueError("Provide count for a streaming airtrap export.")
+        count = len(vbumps)
+    _update_item_type_info(N_airtrap=count)
 
     with open(filename, 'w', encoding='utf-8') as f:
         for i in range(0,_loc('<AirTrapInfo>')+1):
@@ -154,7 +160,7 @@ def vbump_2_wdl_as_airtrap(filename:str, vbumps:List[VBump], log_callback: Calla
 
         for i in range(_loc('</AirTrapInfo>'), WDL_EOF):
             f.write(WDL_TEMPLATE_LINES[i])
-    _emit_log(log_callback, f"Successfully exported {len(vbumps)} vbumps to '{filename}'.")
+    _emit_log(log_callback, f"Successfully exported {count} vbumps to '{filename}'.")
 
 
 def vbump_2_wdl_as_weldline(filename:str, vbumps:List[VBump], log_callback: Callable[[str], None] | None = None):
@@ -204,7 +210,7 @@ def vbump_2_wdl_as_weldline(filename:str, vbumps:List[VBump], log_callback: Call
     _emit_log(log_callback, f"Successfully exported {len(vbumps)} vbumps to '{filename}'.")
 
 
-def vbump_2_wdl_as_weldline_AABB(filename:str, vbumps:List[VBump], log_callback: Callable[[str], None] | None = None):
+def vbump_2_wdl_as_weldline_AABB(filename:str, vbumps:Iterable[VBump], log_callback: Callable[[str], None] | None = None):
     new_vbumps = []
     group_vbumps = {}
     for vbump in vbumps:
