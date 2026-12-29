@@ -1,0 +1,43 @@
+name: Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ci/windows-exe]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt ./external/dxfextractor "pyinstaller>=6.12,<7"
+      - name: Build single-file GUI
+        run: >-
+          python -m PyInstaller --noconfirm --windowed --onefile
+          --name VBumpGenerator --icon icon.ico
+          --hidden-import h5py._npystrings --hidden-import dxf_extract
+          --collect-all ezdxf main_ui.py
+      - name: Verify packaged main window
+        shell: pwsh
+        run: ./.github/test-windows-ui.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VBumpGenerator-Windows-x64
+          path: dist/VBumpGenerator.exe
+          if-no-files-found: error
+          compression-level: 0
