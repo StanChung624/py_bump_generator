@@ -29,7 +29,7 @@ jobs:
       - name: Test layouts, file formats and Qt workflows
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -v
+        run: python -X faulthandler -m unittest discover -s tests -v
       - name: Build single-file GUI
         run: >-
           python -m PyInstaller --noconfirm --windowed --onefile

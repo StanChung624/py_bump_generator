@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import qdarktheme
-from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtCore import QEvent, QSettings, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox
 
 from VBump.Basic import VBump, to_hdf5
@@ -24,8 +24,24 @@ from ui.streaming import run_task
 class UITest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.owns_app = QApplication.instance() is None
+        cls.app = QApplication([]) if cls.owns_app else QApplication.instance()
         cls.app.setStyleSheet(qdarktheme.load_stylesheet("dark"))
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.owns_app:
+            cls.app.shutdown()
+        cls.app = None
+
+    def dispose_window(self, window):
+        # These tests run nested dialogs, but no outer app.exec() to drain
+        # deferred deletes. Release the detached Matplotlib canvas as well.
+        canvas = window.canvas
+        window.close()
+        canvas.deleteLater()
+        window.deleteLater()
+        self.app.sendPostedEvents(None, QEvent.DeferredDelete)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -37,7 +53,7 @@ class UITest(unittest.TestCase):
         self.logic.log = self.window.log
         self.window.show()
         self.addCleanup(set_language, "en")
-        self.addCleanup(self.window.close)
+        self.addCleanup(self.dispose_window, self.window)
         self.errors = []
 
     def open_dialog(self, action, edit):
@@ -99,8 +115,8 @@ class UITest(unittest.TestCase):
         self.window.lang_zh.click()
         self.settings.sync()
         other = VBumpUI(self.logic, QSettings(str(self.root / "test.ini"), QSettings.IniFormat))
+        self.addCleanup(self.dispose_window, other)
         self.assertEqual(other.btn_array.text(), "矩形陣列…")
-        other.close()
 
     def test_localized_dialog_validation_and_cancel(self):
         self.window.lang_zh.click()
