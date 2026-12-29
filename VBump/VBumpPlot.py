@@ -9,7 +9,9 @@ def plot_vbumps(
     vbumps: List[VBump],
     substrate_p0: tuple = None,
     substrate_p1: tuple = None,
-    ax: plt.Axes = None
+    ax: plt.Axes = None,
+    *,
+    palette=None,
 ):
     """Render vbumps using matplotlib as 3D lines grouped by color.
     Optionally render a translucent substrate box.
@@ -25,7 +27,7 @@ def plot_vbumps(
         ax = fig.add_subplot(111, projection='3d')
 
     group_ids = sorted(group_vbumps.keys())
-    cmap = plt.get_cmap('tab10', len(group_ids))
+    cmap = plt.get_cmap('tab10', len(group_ids)) if palette is None else None
     handles = []
 
     # Draw substrate if provided
@@ -57,7 +59,7 @@ def plot_vbumps(
 
     # Plot all vbumps grouped by color
     for idx, group in enumerate(group_ids):
-        color = cmap(idx)
+        color = cmap(idx) if palette is None else palette[idx % len(palette)]
         segments = [(b.p0(), b.p1()) for b in group_vbumps[group]]
         ax.add_collection3d(Line3DCollection(segments, colors=[color], linewidths=2))
         handles.append(plt.Line2D([0], [0], color=color, lw=2, label=f'Group {group}'))
@@ -117,7 +119,9 @@ def plot_vbumps_aabb(
     vbumps: List[VBump],
     substrate_p0: tuple = None,
     substrate_p1: tuple = None,
-    ax: plt.Axes = None
+    ax: plt.Axes = None,
+    *,
+    palette=None,
 ):
     """Render AABBs for each group in vbumps using matplotlib, with legend and colored lines by group.
     Optionally, render a substrate box defined by two points (p0, p1) as a translucent gray box under all vbumps.
@@ -134,7 +138,7 @@ def plot_vbumps_aabb(
         has_ax = False
         ax = fig.add_subplot(111, projection='3d')
     group_ids = sorted(group_aabbs.keys())
-    cmap = plt.get_cmap('tab10', len(group_ids))
+    cmap = plt.get_cmap('tab10', len(group_ids)) if palette is None else None
     handles = []
 
     # Draw substrate box if provided
@@ -177,7 +181,7 @@ def plot_vbumps_aabb(
             [verts[1], verts[2], verts[6], verts[5]],  # right
             [verts[4], verts[7], verts[3], verts[0]],  # left
         ]
-        color = cmap(idx)
+        color = cmap(idx) if palette is None else palette[idx % len(palette)]
         poly = Poly3DCollection(faces, alpha=0.1, facecolor=color, edgecolor=color, linewidths=2)
         ax.add_collection3d(poly)
         ax.add_collection3d(Line3DCollection(aabb._edges(), colors=[color], linewidths=2))

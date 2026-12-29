@@ -5,20 +5,22 @@ from pathlib import Path
 from typing import Tuple
 
 import h5py
-from PySide6.QtCore import QSettings, QUrl
+from PySide6.QtCore import QSettings, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QDialog,
     QFileDialog,
-    QFormLayout,
-    QGroupBox,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QStackedWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -39,9 +41,10 @@ from ui.dialogs import (
     request_dxf_import_parameters,
 )
 from ui.logic import VBumpLogic
+from ui.workspace import ArrayMark, DETAIL_LIMIT, GROUP_COLORS, PlanView
 
-PLOT_MATERIALIZE_FOR_DETAILS = 10_000
 PARAVIEW_URL = "https://www.paraview.org/download/"
+
 
 class VBumpUI(QMainWindow):
     def __init__(self, logic: VBumpLogic, settings=None):
@@ -50,21 +53,25 @@ class VBumpUI(QMainWindow):
         self.settings = settings if settings is not None else QSettings("VBump", "Generator")
         self._labels = []
         self.setWindowTitle("Virtual Bump CSV Generator (GUI)")
-        self.setMinimumSize(1000, 700)
-
+        self.setMinimumSize(920, 610)
+        self.resize(1090, 740)
         self.substrate_p0: Tuple[float, float, float] | None = None
         self.substrate_p1: Tuple[float, float, float] | None = None
-        self.is_dark_mode: bool = True
-
+        self.is_dark_mode = True
+        self._large_source = self.logic.current_source_count() > DETAIL_LIMIT
         central = QWidget()
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(10, 10, 10, 10)
         self.setCentralWidget(central)
-        
-        top_bar = QHBoxLayout()
-        self.workspace_status = QLabel()
-        top_bar.addWidget(self.workspace_status)
-        top_bar.addStretch()
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(20, 15, 20, 16)
+        layout.setSpacing(14)
+
+        header = QHBoxLayout()
+        header.setSpacing(9)
+        header.addWidget(ArrayMark())
+        title = QLabel("VBump Generator")
+        title.setObjectName("brand")
+        header.addWidget(title)
+        header.addStretch()
         self.languages = QButtonGroup(self)
         self.lang_zh = QPushButton("繁中")
         self.lang_en = QPushButton("EN")
@@ -73,104 +80,18 @@ class VBumpUI(QMainWindow):
             button.setFixedWidth(54)
             button.clicked.connect(lambda checked, lang=code: self._set_language(lang))
             self.languages.addButton(button)
-            top_bar.addWidget(button)
+            header.addWidget(button)
         self.btn_toggle_theme = QPushButton()
-        top_bar.addWidget(self.btn_toggle_theme)
-        layout.addLayout(top_bar)
+        header.addWidget(self.btn_toggle_theme)
+        layout.addLayout(header)
+        layout.addWidget(self._line())
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        layout.addLayout(body, 1)
+        self._build_tools(body)
+        body.addWidget(self._line(vertical=True))
+        self._build_preview(body)
 
-        file_box = self._label(QGroupBox, "📂 Workspace")
-        flayout = QHBoxLayout(file_box)
-        self.btn_load = self._label(QPushButton, "Import Data")
-        self.btn_save = self._label(QPushButton, "Save Data")
-        flayout.addWidget(self.btn_load)
-        flayout.addWidget(self.btn_save)
-        layout.addWidget(file_box)
-
-        create_box = self._label(QGroupBox, "📐 Pattern Generation")
-        form_create = QHBoxLayout(create_box)
-        self.btn_create_pitch = self._label(QPushButton, "Grid by Pitch")
-        self.btn_create_count = self._label(QPushButton, "Grid by Count")
-        self.btn_array = self._label(QPushButton, "Rectangular Array…")
-        for button in (self.btn_create_pitch, self.btn_create_count, self.btn_array):
-            form_create.addWidget(button, 1)
-        layout.addWidget(create_box)
-
-        mod_box = self._label(QGroupBox, "🔧 Edit && Transform")
-        mlayout = QFormLayout(mod_box)
-        self.btn_modify_diam = self._label(QPushButton, "Edit Diameter")
-        self.btn_modify_height = self._label(QPushButton, "Edit Height")
-        self.btn_move = self._label(QPushButton, "Move/Duplicate")
-        self.btn_delete_group = self._label(QPushButton, "Delete Group")
-        btn_row = QHBoxLayout()
-        btn_row.addWidget(self.btn_modify_diam)
-        btn_row.addWidget(self.btn_modify_height)
-        btn_row.addWidget(self.btn_move)
-        btn_row.addWidget(self.btn_delete_group)
-        mlayout.addRow(btn_row)
-        layout.addWidget(mod_box)
-
-        exp_box = self._label(QGroupBox, "📤 Export Meshes")
-        exports = QVBoxLayout(exp_box)
-        actions = QHBoxLayout()
-        self.btn_vtp = self._label(QPushButton, "Export VTP")
-        self.btn_weldline = self._label(QPushButton, "Weldline (WDL) · Unsupported")
-        self.btn_airtrap = self._label(QPushButton, "Airtrap (WDL) · Unsupported")
-        self.btn_weldline.setEnabled(False)
-        self.btn_airtrap.setEnabled(False)
-        for button in (self.btn_vtp, self.btn_weldline, self.btn_airtrap):
-            actions.addWidget(button, 1)
-        exports.addLayout(actions)
-        viewer = QHBoxLayout()
-        self.btn_paraview = self._label(QPushButton, "Download ParaView (free) ↗")
-        self.vtp_hint = self._label(QLabel, "In ParaView, choose File → Open, select the .vtp file, then click Apply.")
-        self.vtp_hint.setWordWrap(True)
-        viewer.addWidget(self.btn_paraview)
-        viewer.addWidget(self.vtp_hint, 1)
-        exports.addLayout(viewer)
-        layout.addWidget(exp_box)
-
-        layout.addWidget(self._label(QLabel, "🧾 Log Output"))
-        self.log_view = QTextEdit()
-        self.log_view.setReadOnly(True)
-
-        self.plot_box = self._label(QGroupBox, "📊 Plot Preview")
-        plot_layout = QVBoxLayout(self.plot_box)
-        self.figure = Figure(figsize=(6, 4))
-        self.canvas = FigureCanvas(self.figure)
-        plot_layout.addWidget(self.canvas)
-
-        view_btn_layout = QHBoxLayout()
-        self.btn_plot = self._label(QPushButton, "Render 3D Plot")
-        self.btn_view_top = self._label(QPushButton, "Top (XY)")
-        self.btn_view_front = self._label(QPushButton, "Front (XZ)")
-        self.btn_view_right = self._label(QPushButton, "Side (YZ)")
-        self.btn_view_default = self._label(QPushButton, "Isometric")
-        view_btn_layout.addWidget(self.btn_plot)
-        view_btn_layout.addWidget(self.btn_view_top)
-        view_btn_layout.addWidget(self.btn_view_front)
-        view_btn_layout.addWidget(self.btn_view_right)
-        view_btn_layout.addWidget(self.btn_view_default)
-        plot_layout.addLayout(view_btn_layout)
-
-        def set_view(elev, azim):
-            if not self.figure.axes:
-                QMessageBox.information(self, tr("Info"), tr("Please plot something first."))
-                return
-            ax = self.figure.axes[0]
-            ax.view_init(elev=elev, azim=azim)
-            self.canvas.draw()
-
-        self.btn_view_top.clicked.connect(lambda: set_view(90, -90))
-        self.btn_view_front.clicked.connect(lambda: set_view(0, -90))
-        self.btn_view_right.clicked.connect(lambda: set_view(0, 0))
-        self.btn_view_default.clicked.connect(lambda: set_view(30, -60))
-
-        bottom_split = QHBoxLayout()
-        bottom_split.addWidget(self.log_view, stretch=1)
-        bottom_split.addWidget(self.plot_box, stretch=2)
-        layout.addLayout(bottom_split, stretch=1)
-
-        # Signal connections
         self.btn_toggle_theme.clicked.connect(self.toggle_theme)
         self.btn_load.clicked.connect(self.load_csv)
         self.btn_save.clicked.connect(self.save_csv)
@@ -185,14 +106,181 @@ class VBumpUI(QMainWindow):
         self.btn_vtp.clicked.connect(self.export_vtp)
         self.btn_plot.clicked.connect(self.plot_aabb)
 
+        self._style_workspace()
+        self.plan.set_layout(logic)
         self._set_language(self.settings.value("language", "en"), remember=False)
-        self.log("🐢 Virtual Bump Generator (GUI mode) started.")
-        self.log("🔁 Proxy mode is enabled for all operations.")
+        self.log(tr("Workspace ready."))
+
+    @staticmethod
+    def _line(vertical=False):
+        line = QFrame()
+        line.setObjectName("divider")
+        if vertical:
+            line.setFixedWidth(1)
+        else:
+            line.setFixedHeight(1)
+        return line
+
+    def _build_tools(self, body):
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(286)
+        tools = QWidget()
+        scroll.setWidget(tools)
+        body.addWidget(scroll)
+        panel = QVBoxLayout(tools)
+        panel.setContentsMargins(0, 0, 4, 0)
+        panel.setSpacing(15)
+
+        def section(title):
+            if panel.count():
+                panel.addWidget(self._line())
+            grid = QGridLayout()
+            grid.setSpacing(8)
+            heading = self._label(QLabel, title)
+            heading.setObjectName("heading")
+            grid.addWidget(heading, 0, 0, 1, 2)
+            for column in range(2):
+                grid.setColumnStretch(column, 1)
+            panel.addLayout(grid)
+            return grid
+
+        def action(text, row, col=0, span=1):
+            button = self._label(QPushButton, text)
+            button.setMinimumHeight(30)
+            grid.addWidget(button, row, col, 1, span)
+            return button
+
+        grid = section("Workspace")
+        self.btn_load = action("Import Data", 1)
+        self.btn_save = action("Save Data", 1, 1)
+        grid = section("Pattern Generation")
+        self.btn_create_pitch = action("Grid by Pitch", 1)
+        self.btn_create_count = action("Grid by Count", 1, 1)
+        self.btn_array = action("Rectangular Array…", 2, span=2)
+        self.btn_array.setObjectName("array")
+        grid = section("Edit & Transform")
+        self.btn_modify_diam = action("Edit Diameter", 1)
+        self.btn_modify_height = action("Edit Height", 1, 1)
+        self.btn_move = action("Move/Duplicate", 2)
+        self.btn_delete_group = action("Delete Group", 2, 1)
+        grid = section("Export")
+        self.btn_vtp = action("Export VTP", 1, span=2)
+        self.btn_paraview = action("Download ParaView (free) ↗", 2, span=2)
+        self.btn_paraview.setObjectName("download")
+        self.vtp_hint = self._label(QLabel, "In ParaView, choose File → Open, select the .vtp file, then click Apply.")
+        self.vtp_hint.setWordWrap(True)
+        self.vtp_hint.setObjectName("hint")
+        grid.addWidget(self.vtp_hint, 3, 0, 1, 2)
+        self.btn_weldline = action("Weldline (WDL) · Unsupported", 4, span=2)
+        self.btn_airtrap = action("Airtrap (WDL) · Unsupported", 5, span=2)
+        for button in (self.btn_weldline, self.btn_airtrap):
+            button.setEnabled(False)
+            button.setMinimumHeight(20)
+            button.setObjectName("unsupported")
+        panel.addStretch()
+
+    def _build_preview(self, body):
+        preview = QVBoxLayout()
+        preview.setSpacing(10)
+        body.addLayout(preview, 1)
+        self.workspace_status = QLabel()
+        self.workspace_status.setWordWrap(True)
+        preview.addWidget(self.workspace_status)
+        toolbar = QHBoxLayout()
+        self.preview_title = QLabel()
+        self.preview_title.setObjectName("heading")
+        toolbar.addWidget(self.preview_title)
+        toolbar.addStretch()
+        self.btn_plan = self._label(QPushButton, "XY Preview")
+        self.btn_plot = self._label(QPushButton, "Render 3D Plot")
+        self.btn_plan.clicked.connect(lambda: self._show_preview(False))
+        toolbar.addWidget(self.btn_plan)
+        toolbar.addWidget(self.btn_plot)
+        preview.addLayout(toolbar)
+        self.views = QStackedWidget()
+        self.plan = PlanView()
+        self.figure = Figure(figsize=(6, 4))
+        self.canvas = FigureCanvas(self.figure)
+        self.views.addWidget(self.plan)
+        self.views.addWidget(self.canvas)
+        preview.addWidget(self.views, 1)
+
+        self.view_buttons = QWidget()
+        controls = QHBoxLayout(self.view_buttons)
+        controls.setContentsMargins(0, 0, 0, 0)
+
+        def camera(text, elev, azim):
+            button = self._label(QPushButton, text)
+            button.clicked.connect(lambda: self._set_camera(elev, azim))
+            controls.addWidget(button, 1)
+            return button
+
+        self.btn_view_top = camera("Top (XY)", 90, -90)
+        self.btn_view_front = camera("Front (XZ)", 0, -90)
+        self.btn_view_right = camera("Side (YZ)", 0, 0)
+        self.btn_view_default = camera("Isometric", 30, -60)
+        preview.addWidget(self.view_buttons)
+        self.view_buttons.hide()
+        self.log_toggle = QPushButton()
+        self.log_toggle.setObjectName("logToggle")
+        self.log_toggle.setCheckable(True)
+        self.log_toggle.setChecked(True)
+        self.log_toggle.toggled.connect(self._show_log)
+        preview.addWidget(self.log_toggle, 0, Qt.AlignLeft)
+        self.log_view = QTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setFixedHeight(102)
+        preview.addWidget(self.log_view)
+
+    def _set_camera(self, elev, azim):
+        if self.figure.axes:
+            self.figure.axes[0].view_init(elev=elev, azim=azim)
+            self.canvas.draw_idle()
+
+    def _show_log(self, visible):
+        self.log_toggle.setText(("▾  " if visible else "▸  ") + tr("Log Output"))
+        self.log_view.setVisible(visible)
+
+    def _show_preview(self, three_d):
+        self.views.setCurrentWidget(self.canvas if three_d else self.plan)
+        self.view_buttons.setVisible(three_d)
+        self.btn_plan.setVisible(three_d)
+        if three_d:
+            title = "3D Preview" if self.logic.current_source_count() <= DETAIL_LIMIT else "3D · Group bounds"
+        elif self.plan.overall_only:
+            title = "XY · Outer bounds"
+        elif self.plan.bounds and not self.plan.detailed:
+            title = "XY · Group bounds"
+        else:
+            title = "XY Preview"
+        self.preview_title.setText(tr(title))
+        self.plan.update()
+
+    def _style_workspace(self):
+        line, muted, surface = (("#3c414a", "#a9b4c4", "#191e26") if self.is_dark_mode
+                                else ("#d9dfe8", "#536478", "#f6f9fd"))
+        self.centralWidget().setStyleSheet(f"""
+            QLabel#brand {{font-size: 19px; font-weight: bold}}
+            QLabel#heading, QPushButton#logToggle {{font-size: 14px; font-weight: bold}}
+            QLabel#hint {{color: {muted}; padding-bottom: 4px}}
+            QFrame#divider {{background-color: {line}; border: 0}}
+            QPushButton#array:enabled {{background: #89b5ff; border: 1px solid #89b5ff; color: #122745; font-weight: bold}}
+            QPushButton#array:hover:enabled {{background: #a2c5ff}}
+            QPushButton#array:pressed:enabled {{background: #70a3f6}}
+            QPushButton#logToggle, QPushButton#download, QPushButton#unsupported {{
+                border: 0; text-align: left; padding: 2px; background: transparent
+            }}
+            QPushButton#unsupported {{color: {muted}}}
+            QPushButton#download:hover, QPushButton#logToggle:hover {{text-decoration: underline}}
+            QTextEdit {{background: {surface}; border: 1px solid {line}; padding: 6px; border-radius: 6px}}
+        """)
 
     def _label(self, widget_type, source):
         widget = widget_type()
-        setter = widget.setTitle if isinstance(widget, QGroupBox) else widget.setText
-        self._labels.append((setter, source))
+        self._labels.append((widget.setText, source))
         return widget
 
     def _set_language(self, language, remember=True):
@@ -206,6 +294,8 @@ class VBumpUI(QMainWindow):
         self.btn_array.setToolTip(tr("Repeat existing bumps. Import data or create a grid first."))
         self._update_theme_button()
         self._update_status()
+        self._show_log(self.log_toggle.isChecked())
+        self._show_preview(self.views.currentWidget() is self.canvas)
         if self.figure.axes:
             self._translate_legend()
             self.canvas.draw_idle()
@@ -230,8 +320,27 @@ class VBumpUI(QMainWindow):
             label.set_text(tr("Group {}", source[6:]) if source.startswith("Group ") else tr(source))
 
     def _update_theme_button(self):
-        icon = "☀️" if self.is_dark_mode else "🌙"
-        self.btn_toggle_theme.setText(icon + " " + tr("Toggle Theme"))
+        self.btn_toggle_theme.setText(tr("Light mode") if self.is_dark_mode else tr("Dark mode"))
+
+    def _style_plot(self):
+        ax = self.figure.axes[0]
+        bg, fg, grid = (("#191e26", "#c7d1df", "#394657") if self.is_dark_mode
+                        else ("#f6f9fd", "#36485d", "#cdd9e8"))
+        self.figure.set_facecolor(bg)
+        ax.set_facecolor(bg)
+        ax.tick_params(colors=fg, labelsize=8)
+        for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+            axis.set_pane_color(bg)
+            axis.label.set_color(fg)
+            axis.line.set_color(grid)
+            axis.get_offset_text().set_color(fg)
+            axis._axinfo["grid"]["color"] = grid
+        legend = ax.get_legend()
+        if legend:
+            legend.get_frame().set_facecolor(bg)
+            legend.get_frame().set_edgecolor(grid)
+            for text in (legend.get_title(), *legend.get_texts()):
+                text.set_color(fg)
 
     def toggle_theme(self):
         import qdarktheme
@@ -240,6 +349,10 @@ class VBumpUI(QMainWindow):
         theme = "dark" if self.is_dark_mode else "light"
         QApplication.instance().setStyleSheet(qdarktheme.load_stylesheet(theme))
         self._update_theme_button()
+        self._style_workspace()
+        if self.figure.axes:
+            self._style_plot()
+            self.canvas.draw_idle()
         self.log(tr("Dark theme enabled.") if self.is_dark_mode else tr("Light theme enabled."))
 
     def log(self, text):
@@ -256,21 +369,34 @@ class VBumpUI(QMainWindow):
 
     def _update_status(self):
         n = self.logic.current_source_count()
-        self.btn_array.setEnabled(n > 0)
-        text = tr("{:,} bumps", n) if n else tr("Import data or create a grid to start.")
+        for button in (self.btn_array, self.btn_modify_diam, self.btn_modify_height, self.btn_move,
+                       self.btn_delete_group, self.btn_vtp, self.btn_save, self.btn_plot):
+            button.setEnabled(n > 0)
+        text = tr("{:,} bumps", n)
         bounds = self.logic.current_vbumps.bounding_box
         if n and bounds:
+            groups = len(self.logic.current_vbumps.group_bounding_boxes)
+            text += "   ·   " + (tr("1 group") if groups == 1 else tr("{:,} groups", groups))
             (x0, y0, _), (x1, y1, _) = bounds
-            text += "     " + tr("Outer bounds (mm)") + f"     X  {x0:.9g} … {x1:.9g}     Y  {y0:.9g} … {y1:.9g}"
+            text += "      " + tr("Outer bounds (mm)") + f"     X  {x0:.9g} … {x1:.9g}     Y  {y0:.9g} … {y1:.9g}"
         self.workspace_status.setText(text)
 
     def _activate(self, layout, message, path=None):
+        camera = None
+        if self.views.currentWidget() is self.canvas and self.figure.axes:
+            ax = self.figure.axes[0]
+            camera = (ax.elev, ax.azim)
         self.logic.activate(layout, path)
         self.log(message)
         self._update_status()
+        # A small result after a large deletion can still replay millions of rows.
+        self._large_source = (self._large_source and path is None) or layout.stats.total > DETAIL_LIMIT
+        self.plan.set_layout(self.logic, allow_detail=not self._large_source)
         if self.figure.axes:
             self.figure.clear()
-            self.canvas.draw_idle()
+        self._show_preview(False)
+        if camera and self.plan.detailed:
+            self._draw_plot(camera)
 
     def _replace_proxy(self, path, message):
         self._activate(Layout.from_file(path), message, path)
@@ -394,8 +520,6 @@ class VBumpUI(QMainWindow):
             message = tr("Grid added {:,} bumps ({}). Centers ({:.10g}, {:.10g}) → ({:.10g}, {:.10g}) mm.",
                          grid.size, ref, grid.x.first, grid.y.first, grid.x.last, grid.y.last)
             self._activate(result, message)
-            if self.substrate_p0 and self.substrate_p1:
-                self.plot_aabb()
         except CancelledError:
             self.log(tr("Grid creation cancelled. Workspace unchanged."))
         except Exception as exc:
@@ -420,8 +544,6 @@ class VBumpUI(QMainWindow):
             message = tr("Array {} × {}, {}, pitch ({:g}, {:g}) mm. Added {:,} bumps, {:,} total.",
                          spec.columns, spec.rows, source, spec.x_pitch, spec.y_pitch, total - stats.total, total)
             self._activate(result, message)
-            if self.substrate_p0 and self.substrate_p1:
-                self.plot_aabb()
         except CancelledError:
             self.log(tr("Array cancelled. Workspace unchanged."))
         except Exception as exc:
@@ -432,8 +554,6 @@ class VBumpUI(QMainWindow):
             layout = self.logic.require_layout()
             result = run_task(self, tr("Edit layout"), lambda report: layout.edit(edit, report))
             self._activate(result, describe(result.stats.total))
-            if self.substrate_p0 and self.substrate_p1 and result.stats.total:
-                self.plot_aabb()
         except CancelledError:
             self.log(tr("Edit cancelled. Workspace unchanged."))
         except Exception as exc:
@@ -492,23 +612,29 @@ class VBumpUI(QMainWindow):
             self._export("VTP", tr("Save VTP"), tr("VTP Files (*.vtp)"), self.logic.save_vtp)
 
     def plot_aabb(self):
-        if not self._ensure_proxy_loaded(): return
-        if not self.logic.current_source_count() or not self.set_substrate_box(): return
+        if self.logic.current_source_count() and self.set_substrate_box():
+            self._draw_plot()
 
+    def _draw_plot(self, camera=None):
         self.figure.clear()
         ax = self.figure.add_subplot(111, projection="3d")
         source_count = self.logic.current_source_count()
         
-        if source_count <= PLOT_MATERIALIZE_FOR_DETAILS:
-            vbumps = self.logic.materialize_current()
-            plot_vbumps(vbumps, self.substrate_p0, self.substrate_p1, ax=ax)
+        if source_count <= DETAIL_LIMIT:
+            vbumps = ([b for group in self.plan.groups.values() for b in group]
+                       if self.plan.detailed else self.logic.materialize_current())
+            plot_vbumps(vbumps, self.substrate_p0, self.substrate_p1, ax=ax, palette=GROUP_COLORS)
             self.log(tr("Plotted {:,} bumps.", len(vbumps)))
         else:
-            plot_vbumps_aabb(self.logic.current_vbumps, self.substrate_p0, self.substrate_p1, ax=ax)
+            plot_vbumps_aabb(self.logic.current_vbumps, self.substrate_p0, self.substrate_p1, ax=ax, palette=GROUP_COLORS)
             self.log(tr("Showing group bounds for {:,} bumps.", source_count))
             
+        if camera:
+            ax.view_init(*camera)
         self._translate_legend()
-        self.canvas.draw()
+        self._style_plot()
+        self._show_preview(True)
+        self.canvas.draw_idle()
 
     def set_substrate_box(self):
         auto_bounds = None

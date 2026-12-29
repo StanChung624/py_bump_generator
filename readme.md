@@ -12,7 +12,7 @@ The GUI supports these operations:
 - Edit bump `diameter` or `height`, optionally filtered by `group`.
 - Move or duplicate bumps with optional new diameter and group reassignment.
 - Delete a group.
-- Preview the layout in an embedded 3D matplotlib view.
+- Inspect a live XY preview or open the embedded 3D view.
 - Save as `CSV` or `HDF5`, or export a `VTP` file for viewing in [ParaView](https://www.paraview.org/download/).
 
 ## Data Model
@@ -75,13 +75,15 @@ Main areas in the UI:
 - `Workspace`: import data and save the current dataset.
 - `Pattern Generation` creates grids by pitch or count and arrays of existing bumps.
 - `Edit & Transform`: edit diameter, edit height, move/duplicate, delete group.
-- `Export Meshes` provides VTP export and a link to the free ParaView download.
-- `Plot Preview`: render a 3D preview and switch among top/front/side/isometric views.
-- `Log Output`: shows progress and operation history.
+- `Export` provides VTP export and a link to the free ParaView download.
+- `XY Preview` updates automatically. Select `Render 3D Plot` to switch among top, front, side and isometric views.
+- `Log Output` shows progress and operation history. Collapse it to enlarge the preview.
 
 The app starts in dark mode. Choose **繁中** or **EN** in the main window to change the interface immediately. The selection persists on this computer. Existing log entries retain their original language. Switching languages leaves the workspace, plot orientation, units, file headers and group IDs intact.
 
 ### 快速操作
+
+主畫面左側提供匯入、建立、編輯與匯出，右側自動顯示 XY 預覽。上方列出顆數、群組數和實際外框。按「繪製 3D 圖」設定基板，按「XY 預覽」返回平面圖。按「操作紀錄」可收合紀錄區。
 
 1. 在主視窗選「繁中」。選「依間距建立格點」或「依數量建立格點」，再指定起終點代表「凸塊中心」或「版圖外框」。
 2. 確認右側預覽的首末中心、實際外框與剩餘距離。若指定外框為 X = 0 到 100 mm、直徑 10 mm、間距 20 mm，中心會落在 5、25、45、65、85 mm，右側剩餘 10 mm。
@@ -183,7 +185,9 @@ For a workspace of 300 bumps with 80 in the selected group, a 3 × 2 array adds 
 
 ## Plotting Behavior
 
-The plot view is backed by matplotlib and asks for a substrate box before rendering. The substrate dialog also supports auto-computing a box from current bump bounds.
+The automatic XY view draws bump footprints for up to 10,000 bumps. Larger layouts show physical group bounds. The preview can stay in this mode after a large deletion to avoid replaying the full source. Above 2,000 groups, XY shows the overall bounds only. The preview title indicates the level of detail. Colors follow sorted group IDs and repeat every ten groups.
+
+The 3D view uses matplotlib and asks for a substrate box before rendering. The substrate dialog also supports auto-computing a box from current bump bounds.
 
 Rendering mode depends on dataset size:
 

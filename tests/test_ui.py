@@ -152,6 +152,78 @@ class UITest(unittest.TestCase):
         with self.assertRaises(CancelledError):
             run_task(self.window, "Read Layout", task)
 
+    def test_automatic_plan_view_and_plot_switch(self):
+        from VBump.Array import ArraySpec
+        from VBump.CreateRectangularArea import resolve_grid
+        from VBump.Layout import Edit, Layout
+        from ui.dialogs import SubstrateDialogResult
+        from ui.workspace import GROUP_COLORS
+
+        w = self.window
+        self.assertFalse(w.btn_plot.isEnabled())
+        self.assertFalse(w.btn_save.isEnabled())
+        grid = resolve_grid((0, 0), (100, 60), 12, 10, 6, by_count=False, outer_edges=True)
+        layout = Layout.grid(grid, 1, 0, 5).array(ArraySpec(3, 2, 110, -75, new_groups=True))
+        w._activate(layout, "")
+        self.assertIs(w.views.currentWidget(), w.plan)
+        self.assertTrue(w.plan.detailed)
+        self.assertEqual(w.plan.bounds, ((0, -75, 0), (310, 56, 5)))
+        self.assertEqual([len(group) for group in w.plan.groups.values()], [48] * 6)
+        self.assertTrue(w.btn_plot.isEnabled())
+        self.assertTrue(w.btn_save.isEnabled())
+        w.lang_zh.click()
+        self.assertIn("6 個群組", w.workspace_status.text())
+        w.log_toggle.click()
+        self.assertTrue(w.log_view.isHidden())
+        with (patch.object(self.logic, "materialize_current", side_effect=AssertionError),
+              patch("ui.main_window.request_substrate_box",
+                    return_value=SubstrateDialogResult((-5, -80, 0), (320, 65, -3))) as box):
+            w.btn_plot.click()
+            self.assertIs(w.views.currentWidget(), w.canvas)
+            self.assertEqual(w.figure.axes[0].get_legend().get_lines()[1].get_color(), GROUP_COLORS[0])
+            w.btn_view_front.click()
+            w.btn_toggle_theme.click()
+            w.lang_en.click()
+            self.assertTrue(w.log_view.isHidden())
+            self.assertFalse(w.grab().isNull())
+            w.btn_toggle_theme.click()
+            box.assert_called_once()
+        w._activate(layout.edit(Edit(group=1, delete=True)), "")
+        self.assertEqual(w.figure.axes[0].azim, -90)
+        self.assertEqual(w.figure.axes[0].elev, 0)
+        w.btn_plan.click()
+        self.assertIs(w.views.currentWidget(), w.plan)
+        self.assertNotIn(1, w.plan.groups)
+        self.assertFalse(w.grab().isNull())
+        w.log_toggle.click()
+        self.assertTrue(w.log_view.isVisible())
+
+    def test_plan_view_uses_only_bounds_for_large_workspaces(self):
+        from VBump.CreateRectangularArea import resolve_grid
+        from VBump.Layout import Edit, Layout
+
+        grid = resolve_grid((0, 0), (9999, 9999), 10000, 10000, .5, by_count=True)
+        large = Layout.grid(grid, 1, 0, 5)
+        single = Layout.grid(resolve_grid((1, 1), (1, 1), 1, 1, 1, by_count=True), 2, 0, 5)
+        combined = large.append(single)
+        with patch.object(self.logic, "materialize_current", side_effect=AssertionError):
+            w = self.window
+            w._activate(combined, "")
+            w.resize(920, 610)
+            w.lang_zh.click()
+            self.assertIn("群組外框", w.preview_title.text())
+            self.assertFalse(w.plan.detailed)
+            self.assertEqual(len(w.plan.groups), 2)
+            self.assertFalse(w.grab().isNull())
+            w._activate(combined.edit(Edit(group=1, delete=True)), "")
+            self.assertFalse(w.plan.detailed)
+            self.assertEqual(len(w.plan.groups), 1)
+            w._activate(combined.edit(Edit(delete=True)), "")
+            self.assertIsNone(w.plan.bounds)
+            self.assertFalse(w.btn_plot.isEnabled())
+            self.assertFalse(w.btn_vtp.isEnabled())
+            self.assertFalse(w.grab().isNull())
+
     def test_existing_edits_and_duplicate_order(self):
         path = self.logic.next_proxy_path("source")
         a, b = VBump(0, 0, 0, 3, 4, 0, 1, 8), VBump(4, 1, 0, 4, 1, 0, 2, 5)
